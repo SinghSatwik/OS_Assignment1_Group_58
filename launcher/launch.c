@@ -12,7 +12,7 @@ int main(int argc, char** argv)
 
   /* 2. passing it to the loader for carrying out the loading/execution
   pass the ELF executable to the loader*/
-  load_and_run_elf(argv);
+  load_and_run_elf(argv[1]);
 
 
   /*3. invoke the cleanup routine inside the loader  
