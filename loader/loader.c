@@ -22,7 +22,7 @@ void load_and_run_elf(char* exe) {
 
   fd = open(exe, O_RDONLY);
   
-  //Case- if fd is less than 0, the file could not be opened
+  //check whether the ELF file was opened successfully
   if(fd<0){
     perror("File cannot be opened");
     exit(1);
@@ -31,58 +31,59 @@ void load_and_run_elf(char* exe) {
   //start reading from the beginning of the file
   lseek(fd,0,SEEK_SET);
 
-  //allocate memory to store the elf header
+   //allocate memory for the ELF header
   ehdr=(Elf32_Ehdr*)malloc(sizeof(Elf32_Ehdr));
 
-  //Case- memory allocation failed ie ehdr is NULL
+  //check whether memory allocation failed
   if(ehdr==NULL){
     perror("Dynamic Memory allocation for ELF header failed");
     exit(1);
   }
 
-  //Case- when the ehdr is not completely read or is faualty
+  //check that the complete ELF header was read
   if(read(fd,ehdr,sizeof(Elf32_Ehdr)) != sizeof(Elf32_Ehdr)){
     perror("Incomplete faulty ehdr");
     exit(1);
   }
 
-  //Case- the no. of program headers are 0
-  //the executable must contain atleast one program header
+  //at least one program header is required
   if(ehdr->e_phnum== 0){
     perror("No entries in Program Header");
     exit(1);
   }
 
 
-  //Allocate memory for phdr dynamically
+  //allocate memory for one program header
   phdr= (Elf32_Phdr*)malloc(sizeof(Elf32_Phdr));
   
-  //Case- memory could not be allocated for phdr
+  //Check whether memory allocation failed
   if(phdr== NULL){
     perror("Dynamic memory allocation for program header failed");
     exit(1);
   }
 
   //Function pointer for the program entry point
-  // initially no entry point has been found, so points to NULL
   int(*_start)(void)= NULL;
   
   //2. Iterate through the PHDR table
   for(int i = 0; i < ehdr->e_phnum; i++){
+
+    //find the location of the current program header
     lseek(fd,ehdr->e_phoff+i*(sizeof(Elf32_Phdr)),SEEK_SET);
     
-    //Case- while reader the prog header,if it is faulty,then exit
+    //read the current program header
     if(read(fd,phdr,sizeof(Elf32_Phdr))!= sizeof(Elf32_Phdr)){
-      perror("Faulty Phdr");
+      perror("Could not read program header");
       exit(1);
     }
 
     //find the section of PT_LOAD type that contains the address of the entry point method in fib.c
     int entry_in_segment=
-        phdr->p_type == PT_LOAD 
-        && phdr->p_vaddr <= ehdr->e_entry
-        && phdr->p_vaddr + phdr->p_memsz >= ehdr->e_entry;
-    if(entry_in_segment){
+        (phdr->p_type == PT_LOAD) &&
+        (phdr->p_vaddr <= ehdr->e_entry) &&
+        (phdr->p_vaddr + phdr->p_memsz >= ehdr->e_entry);
+    
+        if(entry_in_segment){
 
           //3. Allocate memory of the size "p_memsz" using mmap function
           virtual_mem=mmap(
@@ -96,13 +97,14 @@ void load_and_run_elf(char* exe) {
           
           //Check whether mmap failed
           if(virtual_mem == MAP_FAILED){
-            perror("mmap map failed");
+            perror("Memory mapping failed");
             exit(1);
           }
 
-          //copy the segment content containing the entry point
+          //move to the segment's location in the ELF file
           lseek(fd,phdr->p_offset,SEEK_SET);
           
+          //copy the segment into the allocated memory
           if(read(fd,virtual_mem,phdr->p_memsz) != phdr->p_memsz){
             perror("Segment data could not be copied");
             exit(1);
@@ -116,6 +118,8 @@ void load_and_run_elf(char* exe) {
 
           //5.Convert the entry address into a function pointer corresponding to fib.c's "_start" function
 			    _start = (int(*)(void))entrypoint;  
+
+          //when the required segment has been found
         	break;
       }
   }
@@ -130,6 +134,6 @@ void load_and_run_elf(char* exe) {
   int result = _start();
   printf("User _start return value = %d\n",result);
   
-  //Release the memory used for the loaded segment
+  //release the memory used for the loaded segment
   munmap(virtual_mem, phdr->p_memsz);
 }
