@@ -95,9 +95,16 @@ void load_and_run_elf(char* exe) {
             perror("Segment data could not be copied");
             exit(1);
           }
-        }
+          int8_t* entrypoint = (uint8_t*) virtual_mem + ehdr->e_entry - phdr->p_vaddr; // 4. Branch to the entry point address of the newly loaded segment
+			    _start = (int(*)(void))entrypoint;  // 5. Convert the entry address into a function pointer corresponding to fib.c's "_start" function
+        	  break;
+      }
   }
-
+  if (_start == NULL){
+		perror("could not find entrypoint segment");
+		exit(1);
+	}
   int result = _start();
   printf("User _start return value = %d\n",result);
+  munmap(virtual_mem, phdr->p_memsz);
 }
