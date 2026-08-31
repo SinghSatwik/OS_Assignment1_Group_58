@@ -4,7 +4,7 @@ Elf32_Ehdr *ehdr;
 Elf32_Phdr *phdr;
 int fd;
 
-void* virtual_mem;
+void *virtual_mem;
 
 /*
  * release memory and other cleanups
@@ -18,7 +18,7 @@ void loader_cleanup() {
 /*
  * Load and run the ELF executable file
  */
-void load_and_run_elf(char* exe) {
+void load_and_run_elf(char *exe) {
 
   fd = open(exe, O_RDONLY);
   
@@ -31,8 +31,8 @@ void load_and_run_elf(char* exe) {
   //start reading from the beginning of the file
   lseek(fd,0,SEEK_SET);
 
-   //allocate memory for the ELF header
-  ehdr=(Elf32_Ehdr*)malloc(sizeof(Elf32_Ehdr));
+  //allocate memory for the ELF header
+  ehdr = (Elf32_Ehdr*)malloc(sizeof(Elf32_Ehdr));
 
   //check whether memory allocation failed
   if(ehdr==NULL){
@@ -68,8 +68,9 @@ void load_and_run_elf(char* exe) {
   //2. Iterate through the PHDR table
   for(int i = 0; i < ehdr->e_phnum; i++){
 
-    //find the location of the current program header
-    lseek(fd,ehdr->e_phoff+i*(sizeof(Elf32_Phdr)),SEEK_SET);
+    //find the PT_LOAD segment containing the entry point
+    off_t phdr_offset = ehdr->e_phoff+i*(sizeof(Elf32_Phdr));
+    lseek(fd,phdr_offset,SEEK_SET);
     
     //read the current program header
     if(read(fd,phdr,sizeof(Elf32_Phdr))!= sizeof(Elf32_Phdr)){
@@ -77,7 +78,7 @@ void load_and_run_elf(char* exe) {
       exit(1);
     }
 
-    //find the section of PT_LOAD type that contains the address of the entry point method in fib.c
+    //check whether this PT_LOAD segment contains the entry point
     int entry_in_segment=
         (phdr->p_type == PT_LOAD) &&
         (phdr->p_vaddr <= ehdr->e_entry) &&
@@ -110,8 +111,8 @@ void load_and_run_elf(char* exe) {
             exit(1);
           }
 
-          //4.Branch to the entry point address of the newly loaded segment
-          int8_t* entrypoint = 
+          //calculate the entry point address within the loaded segment
+          uint8_t* entrypoint = 
                 (uint8_t*) virtual_mem
                 + ehdr->e_entry
                 - phdr->p_vaddr; 
